@@ -274,16 +274,22 @@ writeFileSync(outPath, header + result.code)
 // 字节口径与 test/verify.mjs 的门禁一致(UTF-8 字节而非 UTF-16 字符数,中文文案算多字节)。
 const bytes = Buffer.byteLength(header + result.code, 'utf8')
 console.log(`src/client/*.js (${fragments.length} fragments) -> lib/client.ui.js ${bytes} bytes`)
-if (bytes > 262144) {
-  console.error(`✗ lib/client.ui.js still exceeds 262144 bytes (${bytes})`)
+// 本 fork 走本地 profile 安装,不经 DSH STORE 自动审核;设 DSH_FORK_OVERSIZE=1 跳过商店上限。
+const storeBound = process.env.DSH_FORK_OVERSIZE === '1' ? Infinity : 262144
+if (bytes > storeBound) {
+  console.error(`✗ lib/client.ui.js exceeds ${storeBound} bytes (${bytes})`)
   process.exit(1)
 }
-console.log('✓ lib/client.ui.js within DSH STORE per-file bound (262144)')
+console.log('✓ lib/client.ui.js ' + (storeBound === Infinity ? 'over the DSH STORE bound (local fork mode, ' + bytes + ' bytes)' : 'within DSH STORE per-file bound (262144)'))
 
 // DSH's initial module graph downloads this entry with the host UI.
-const entry = readFileSync(resolve(projectRoot, 'src/client-entry.js'), 'utf8')
-const bootstrap = await transform(withClientRegistration(entry), { minify: true, target: 'es2022', charset: 'utf8' })
-writeFileSync(resolve(projectRoot, 'lib/client.js'), '// Generated from src/client-entry.js by scripts/build.mjs.\n;' + bootstrap.code)
+// 本地 fork:把 UI 主体直接内联进入口 client.js,不再走 require.async('./client.ui.js')。
+// 冷启动时 on-demand chunk 取不到会让整个插件静默失效(侧栏只剩头像),
+// 入口脚本随启动图一次性下发可以完全绕开那条链路;client.ui.js 仍照常生成供单测读取。
+const inlineEntry = (header + result.code).replace(',chunk:"client.ui.js"', '')
+assert.ok(!inlineEntry.includes('chunk:"client.ui.js"'), 'inline entry keeps the chunk declaration')
+writeFileSync(resolve(projectRoot, 'lib/client.js'), inlineEntry)
+console.log(`✓ lib/client.js inlined with the UI entry (${Buffer.byteLength(inlineEntry)} bytes)`)
 
 // DSH 0.2.0-rc.2 package-local chunks use the host's require.async contract.
 // Each on-demand screen has readable source and a bounded runtime asset.

@@ -1871,7 +1871,18 @@
       return stopSync
     }
 
-    exports.apply = apply
+    const applyBase = apply
+    const applyWrapped = async function (ctx) {
+      try {
+        const out = await applyBase(ctx)
+        splitProbe('apply', 'ok')
+        return out
+      } catch (error) {
+        splitProbe('apply', 'throw ' + String(error?.stack ?? error).slice(0, 300))
+        throw error
+      }
+    }
+    exports.apply = applyWrapped
     exports.inject = inject
     return module.exports
   },
