@@ -11,6 +11,12 @@
 </p>
 
 <p align="center"><b>English</b> | <a href="README.zh-CN.md">简体中文</a></p>
+
+> **Personal fork note**: this tree is a fork of `Han-1413141/dsh-cost-meter` based on **v1.9.112**.
+> It replaces the sidebar footer with a two-row panel (GPT Pro weekly quota + other models' monthly API spend)
+> and widens `engines.dsh` to accept DSH 0.3.0-rc.1. Install from this fork:
+> `dsh plugin --profile desktop add github:roydecai/dsh-cost-meter#royd/sidebar-split`.
+> See [FORK.md](FORK.md) for the full change list and the rebuild recipe.
 <p align="center"><a href="#installation">Install</a> · <a href="#feature-overview">Features</a> · <a href="#screenshots--walkthrough">Screenshots</a> · <a href="#documentation">Docs</a> · <a href="#community">Community</a></p>
 
 Track costs and tokens by conversation, model and call. View account balances, subscription quotas and budgets together, with separate API charges and Plan equivalents, multi-provider pricing, peak/off-peak alerts, and configurable sidebar and composer displays.
