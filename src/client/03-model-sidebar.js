@@ -59,6 +59,30 @@
       return mobile
     }
 
+    // 定制(fork)一次性迁移:GPT 走订阅口径 + 开启 Codex 额度读取;不新增配置键,
+    // 因此无需改动宿主配置 schema、无需重启宿主。仅在标准侧栏挂载时尝试一次。
+    // 订阅口径必须显式落到 planBilling.providers.codex='plan':配置里 autoProviders
+    // 是数组时 enabledPlanSetOf 会短路,codexQuotaEnabled 单独打开不会把 codex 归为 plan,
+    // 于是 GPT 的订阅用量被当成按量计费,「本月/累计」被虚增(实测 +$53.45)。
+    let splitInitTried = false
+    function useSplitInit(api, config) {
+      useEffect(() => {
+        // 首帧 config 可能尚未注入(cost store 异步初始化),因此必须等 config 到位再判定。
+        if (splitInitTried || !api?.updateConfig || !config) return
+        splitInitTried = true
+        const quotaOn = config.codexQuotaEnabled === true
+        const planOn = config.planBilling?.providers?.codex === 'plan'
+        if (quotaOn && planOn) return
+        const patch = {}
+        if (!quotaOn) patch.codexQuotaEnabled = true
+        if (!planOn) patch.planBilling = { providers: { codex: 'plan' } }
+        try {
+          const pending = api.updateConfig(patch)
+          if (pending && typeof pending.catch === 'function') pending.catch(() => {})
+        } catch {}
+      }, [config])
+    }
+
     let savingsPage
     const loadLocalSavings = () => savingsPage ??= require.async('./client.local-savings.js')
       .then(module => module.mount({ formatMoneyUsd, formatTokens, resolveLocale, Tooltip }))

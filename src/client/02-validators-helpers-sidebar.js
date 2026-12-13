@@ -2459,7 +2459,10 @@
     function CornerChips(props) {
       const costStore = props.useCost ? props.useCost(s => s) : undefined
       const state = costStore?.state
-      if (!state) return null
+      if (!state) {
+        splitProbe('footerok', 'nostate')
+        return el('div', { className: 'cm-foot' }, el('span', { className: 'cm-bal-label' }, '成本数据未就绪'))
+      }
       const config = state.config
       const t = makeT(resolveLocale(config))
       const corner = config.corner ?? { enabled: false, goRolling: true, goWeekly: true, goMonthly: true, budget: true }
@@ -3873,17 +3876,18 @@
       : Object.values(list.byId ?? {}).find(row => row?.retainedBy?.mainView > 0)?.id ?? list.current
 
     function SidebarFooterSlot(props) {
-      return el(props.useMediaQuery ? ResponsiveSidebarFooter : SidebarFooter, props)
+      return el(props.useMediaQuery ? ResponsiveSidebarFooter : SidebarFooterGuard, props)
     }
     function ResponsiveSidebarFooter(props) {
       const matches = props.useMediaQuery('(max-width:1023px), (pointer:coarse)')
-      return el(SidebarFooter, { ...props, matches })
+      return el(SidebarFooterGuard, { ...props, matches })
     }
     function SidebarFooter(props) {
       const botTarget = useBotFooterTarget()
       const mobile = useMobileSidebarLayout(props.matches)
       const costStore = props.useCost ? props.useCost(s => s) : undefined
       useCodexQuota(costStore?.state?.config?.codexQuotaEnabled === true && costStore?.state?.config?.codexQuotaSidebar !== false, costStore?.state?.config?.codexQuotaSource)
+      useSplitInit(props.api, costStore?.state?.config)
       // 侧边栏页脚非会话作用域插槽:useProjection 在部分宿主/页面可能不可用或
       // 抛错(无活跃会话),try/catch 退化,联动刷新随之失效(60s 轮询兜底)。
       let projectionUsage
@@ -3911,6 +3915,7 @@
       const entryMode = !simple && state.config?.sidebarStyle === 'entry'
       const explicitIcons = !simple && state.config?.sidebarStyle === 'icons'
       const fallback = renderSidebarFooter(state, !!props.wide, props.api, false, sp, false, entryMode, session, undefined, mobile)
+      splitProbe('footerok', fallback ? 'node' : 'null')
       if (fallback && (entryMode || (mobile && !explicitIcons))) {
         return el(BillingStatistics, {
           load: loadFooterChip,
@@ -3972,19 +3977,22 @@
       const peakConfig = showIcons ? iconsPeakConfig(config) : config
       const peakOn = peakView(peakConfig, Date.now()) !== null
       const modelsOn = config.sidebarModels?.enabled === true
-      if (!config.localSavings?.enabled && !modelsOn && !showBalance && !showCustomBalance && !showGo && !plansOn && !codexOn && !budgetOn && !showToday && !peakOn && gatewayNodes.length === 0) return null
+      const splitOn = !simple && !showIcons && config.sidebarStyle !== 'entry' && config.codexQuotaEnabled === true && config.planBilling?.providers?.codex === 'plan'
+      if (!splitOn && !config.localSavings?.enabled && !modelsOn && !showBalance && !showCustomBalance && !showGo && !plansOn && !codexOn && !budgetOn && !showToday && !peakOn && gatewayNodes.length === 0) return null
       // 紧凑模式(侧边栏进度条样式):宽栏下各额度卡内部的时间段进度行排两列
       // (CSS 于 .cm-footer-stack.compact 生效);卡片本身与收起(rail)态维持原样。
       const compactWide = !simple && wide && config.sidebarStyle === 'compact'
       const nodes = []
+      if (splitOn) nodes.push(el(SplitSidebarBoundary, { key: 'split' }, el(SplitSidebarRows, { state, wide, api })))
       if (simple && wide && showToday && !config.sidebarTodayBalanceInline) nodes.push(el('div', { key: 'today', 'data-cm-display': 'today', className: 'cm-simple-summary' },
         el('span', null, t('today')), el('span', { className: 'cm-num' }, sidebarTodayValue(state.today, config, t))))
-      if (showBalance && state.balanceAccounts?.length > 1) nodes.push(el(Fragment, { key: 'balance' }, ...state.balanceAccounts.map(row => el(BalanceRowContent, { key: row.id, accountId: 'official-' + row.id, label: row.label, state: { ...state, balance: row, reconcile: undefined }, wide, api }))))
-      else if (showBalance && state.balance?.status === 'off' && state.balanceAccounts?.length === 1) nodes.push(el(BalanceRowContent, { key: 'balance', state: { ...state, balance: state.balanceAccounts[0], reconcile: undefined }, wide, api }))
-      else if (showBalanceBar) nodes.push(el(BalanceBox, { key: 'balance', state, wide, api: api }))
-      else if (showBalance) nodes.push(el(BalanceRowContent, { key: 'balance', state, wide, api: api }))
+      if (!splitOn)
+        if (showBalance && state.balanceAccounts?.length > 1) nodes.push(el(Fragment, { key: 'balance' }, ...state.balanceAccounts.map(row => el(BalanceRowContent, { key: row.id, accountId: 'official-' + row.id, label: row.label, state: { ...state, balance: row, reconcile: undefined }, wide, api }))))
+        else if (showBalance && state.balance?.status === 'off' && state.balanceAccounts?.length === 1) nodes.push(el(BalanceRowContent, { key: 'balance', state: { ...state, balance: state.balanceAccounts[0], reconcile: undefined }, wide, api }))
+        else if (showBalanceBar) nodes.push(el(BalanceBox, { key: 'balance', state, wide, api: api }))
+        else if (showBalance) nodes.push(el(BalanceRowContent, { key: 'balance', state, wide, api: api }))
       // 每条可见余额一个节点;首条 customBalance,其余带下标回查 adapter
-      if (showCustomBalanceBar || showCustomBalance) nodes.push(...visibleCustom.map(({ index }) => el(showCustomBalanceBar ? CustomBalanceBox : CustomBalanceRowContent,
+      if (!splitOn && (showCustomBalanceBar || showCustomBalance)) nodes.push(...visibleCustom.map(({ index }) => el(showCustomBalanceBar ? CustomBalanceBox : CustomBalanceRowContent,
         { key: index === null || index === 0 ? 'customBalance' : 'customBalance:' + index, state, wide, api: api, only: index })))
       const afterBalance = nodes.length
       if (plansOn) nodes.push(...sidebarPlanIds.map(id => state.codingPlans?.[id]?.accountQuotas?.length
@@ -3994,11 +4002,11 @@
         ? el(MiniMaxPlanBox, { key: 'plan:' + id, state, wide, api: api })
         : el(CodingPlanBox, { key: 'plan:' + id, id, state, wide, api: api })))
       nodes.push(...(filterGateways ? filterGateways(gatewayNodes) : gatewayNodes))
-      if (codexOn) nodes.push(el(CodexPlanBox, { key: 'codex', state, wide, api, preview }))
+      if (codexOn && !splitOn) nodes.push(el(CodexPlanBox, { key: 'codex', state, wide, api, preview }))
       if (showGo) nodes.push(el(Fragment, { key: 'go' },
         el(GoQuotaBox, { state, wide }), ...(state.goQuota?.accountQuotas ?? []).map(row => el(CodingPlanBox, { key: row.accountId, account: row, id: 'go', state, wide, api }))))
       if (budgetOn) nodes.push(el(BudgetBoxContent, { key: 'budget', state, wide, summary: simple && wide }))
-      if (showToday && (!(simple && wide) || config.sidebarTodayBalanceInline)) nodes.push(el(BudgetBoxContent, { key: 'today', state, wide, todayOnly: true }))
+      if (showToday && !splitOn && (!(simple && wide) || config.sidebarTodayBalanceInline)) nodes.push(el(BudgetBoxContent, { key: 'today', state, wide, todayOnly: true }))
       // Each display target owns its visibility; hiding another card cannot hide it.
       if (peakOn) nodes.push(el(Fragment, { key: 'peak' }, wide ? peakNoticeEl(state, config.sidebarStyle === 'summary' && !config.sidebarSimple ? { ...peakConfig, peakProgressVariant: 'summary' } : peakConfig, t) : peakNoticeRailEl(state, peakConfig, t)))
       if (modelsOn) nodes.splice(config.sidebarModels.position === 'first' ? 0 : config.sidebarModels.position === 'afterBalance' ? afterBalance : nodes.length, 0,

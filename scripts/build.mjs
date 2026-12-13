@@ -274,11 +274,13 @@ writeFileSync(outPath, header + result.code)
 // 字节口径与 test/verify.mjs 的门禁一致(UTF-8 字节而非 UTF-16 字符数,中文文案算多字节)。
 const bytes = Buffer.byteLength(header + result.code, 'utf8')
 console.log(`src/client/*.js (${fragments.length} fragments) -> lib/client.ui.js ${bytes} bytes`)
-if (bytes > 262144) {
-  console.error(`✗ lib/client.ui.js still exceeds 262144 bytes (${bytes})`)
+// 本 fork 走本地 profile 安装,不经 DSH STORE 自动审核;设 DSH_FORK_OVERSIZE=1 跳过商店上限。
+const storeBound = process.env.DSH_FORK_OVERSIZE === '1' ? Infinity : 262144
+if (bytes > storeBound) {
+  console.error(`✗ lib/client.ui.js exceeds ${storeBound} bytes (${bytes})`)
   process.exit(1)
 }
-console.log('✓ lib/client.ui.js within DSH STORE per-file bound (262144)')
+console.log('✓ lib/client.ui.js ' + (storeBound === Infinity ? 'over the DSH STORE bound (local fork mode, ' + bytes + ' bytes)' : 'within DSH STORE per-file bound (262144)'))
 
 // DSH's initial module graph downloads this entry with the host UI.
 const entry = readFileSync(resolve(projectRoot, 'src/client-entry.js'), 'utf8')

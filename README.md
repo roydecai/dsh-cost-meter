@@ -153,3 +153,25 @@ Thanks to everyone who contributes reports, ideas, documentation and code.
 ## License
 
 [MIT](LICENSE) © 2026 dsh-cost-meter contributors
+
+## 两行侧栏面板（royd 定制分支 `royd/sidebar-split`）
+
+本分支在 v1.9.110 基础上增加「GPT Pro 剩余额度 + 其他模型当日/本月消费」两行式侧栏页脚，
+用于同时接入 ChatGPT Pro 订阅（按额度）与多家按量计费 API（DeepSeek / Kimi / Gemini 等）的场景。
+
+- 第一行：`GPT Pro · 剩余 86%`（直接读 `chatgpt.com/backend-api/wham/usage` 的周窗口，悬停可点击刷新）
+- 第二行：`其他模型 · 今日 ¥x`，悬停显示本月合计/分模型明细/建账以来/DeepSeek 余额，Gemini 标注按港币结算
+- 启用条件：`codexQuotaEnabled = true` 且 `planBilling.providers.codex = "plan"`（首次渲染自动迁移，也可在设置里手动改）
+- 体积：内联版本约 267 KB，超出 DSH 商店对 `client.ui.js` 的 256 KB 上限，因此本分支以 git 依赖方式安装，不走商店自动更新
+
+### 安装到其它机器的 DSH
+
+```bash
+cd ~/.dsh/profiles/desktop
+pnpm add "dsh-cost-meter@github:roydecai/dsh-cost-meter#royd/sidebar-split"
+```
+
+或直接改 `package.json` 依赖为 `"dsh-cost-meter": "github:roydecai/dsh-cost-meter#royd/sidebar-split"` 后
+`pnpm install`，再完全退出并重启 DSH。`lib/` 已随分支提交，安装时无需构建。
+
+> 注意：本分支不跟随上游 `latest` 自动升级；上游更新后需 rebase 并重新提交 `lib/`。
